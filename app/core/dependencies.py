@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import decode_user_id
 from app.database import get_db
-from app.models import User
+from app.models import User, UserRole
 
 
 logger = logging.getLogger(__name__)
@@ -51,3 +51,10 @@ def get_current_user(db: DbSession, credentials: BearerCredentials) -> User:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_admin(user: CurrentUser) -> None:
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required"
+        )

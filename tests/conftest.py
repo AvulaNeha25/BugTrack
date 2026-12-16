@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -9,8 +9,10 @@ from sqlalchemy.orm import Session
 
 import app.models  # Register all the tables with Base.metadata.
 from app.core.config import settings
+from app.core.security import create_access_token, hash_password
 from app.database import Base, create_database_engine, get_db
 from app.main import app
+from app.models import User, UserRole
 
 
 @pytest.fixture(scope="session")
@@ -40,3 +42,26 @@ def client(test_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[Tes
     finally:
         del app.dependency_overrides[get_db]
         Base.metadata.drop_all(test_engine)
+
+
+@pytest.fixture(scope="session")
+def test_password_hash() -> str:
+    return hash_password("test-password-123")
+
+
+@pytest.fixture
+def make_user_headers(
+    client: TestClient, test_engine: Engine, test_password_hash: str
+) -> Callable[[str, UserRole], dict[str, str]]:
+    def make_headers(email: str, role: UserRole = UserRole.USER) -> dict[str, str]:
+        with Session(test_engine) as db:
+            user = User(name=email.split("@")[0], email=email, role=role, password_hash=test_password_hash)
+            db.add(user)
+            db.commit()
+            user_id = user.id
+
+        assert settings.jwt_secret is not None
+        token = create_access_token(user_id, settings.jwt_secret.get_secret_value(), 30)
+        return {"Authorization": f"Bearer {token}"}
+
+    return make_headers

@@ -3,11 +3,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
-from app.core.dependencies import CurrentUser, DbSession, get_current_user, require_admin
-from app.models import Bug, UserRole
-from app.schemas.bug import BugResponse, BugWrite
-from app.services.bug_service import get_active_bug
+from app.core.dependencies import AdminUser, CurrentUser, DbSession, get_current_user, require_admin
+from app.models import Bug, BugHistory, User, UserRole
+from app.schemas.bug import BugAssignment, BugHistoryResponse, BugResponse, BugStatusUpdate, BugWrite
+from app.services.bug_service import add_history, change_status, get_active_bug, update_active_bug
 
 
 logger = logging.getLogger(__name__)
@@ -16,7 +17,14 @@ router = APIRouter(
     tags=["Bugs"],
     responses={401: {"description": "A valid bearer token is required."}},
 )
-BugId = Annotated[int, Path(gt=0, description="Bug ID.", examples=[42])]
+BugId = Annotated[int, Path(gt=0, le=2_147_483_647, description="Bug ID.", examples=[42])]
+
+
+def save_bug_response(db: Session, bug: Bug) -> BugResponse:
+    db.refresh(bug)
+    response = BugResponse.model_validate(bug)
+    db.commit()
+    return response
 
 
 @router.post(
@@ -26,13 +34,14 @@ BugId = Annotated[int, Path(gt=0, description="Bug ID.", examples=[42])]
     summary="Report a bug",
     description="Create an open, unassigned bug reported by the authenticated user.",
 )
-def create_bug(payload: BugWrite, db: DbSession, user: CurrentUser) -> Bug:
+def create_bug(payload: BugWrite, db: DbSession, user: CurrentUser) -> BugResponse:
     bug = Bug(**payload.model_dump(), reported_by=user.id)
     db.add(bug)
-    db.commit()
-    db.refresh(bug)
-    logger.info("Created bug %s", bug.id)
-    return bug
+    db.flush()
+    add_history(db, bug.id, user.id, "CREATED", old_value=None, new_value=bug.status)
+    response = save_bug_response(db, bug)
+    logger.info("Created bug %s", response.id)
+    return response
 
 
 @router.get(
@@ -64,6 +73,7 @@ def get_bug(bug_id: BugId, db: DbSession) -> Bug:
     summary="Edit bug details",
     description="Replace the title, description, and priority. Admins and the reporter may edit.",
     responses={
+        400: {"description": "The bug changed during this request."},
         403: {"description": "Only an admin or the reporter may edit this bug."},
         404: {"description": "The bug could not be found."},
     },
@@ -76,19 +86,86 @@ def update_bug(bug_id: BugId, payload: BugWrite, db: DbSession, user: CurrentUse
             detail="Only the reporter or an admin can edit this bug",
         )
 
-    result = db.execute(
-        update(Bug)
-        .where(Bug.id == bug_id, Bug.is_deleted.is_(False))
-        .values(**payload.model_dump())
-    )
-    if result.rowcount == 0:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bug not found")
+    old_priority = bug.priority
+    update_active_bug(db, bug_id, Bug.priority == old_priority, **payload.model_dump())
+    if payload.priority != old_priority:
+        add_history(
+            db,
+            bug_id,
+            user.id,
+            "PRIORITY_CHANGED",
+            old_value=old_priority,
+            new_value=payload.priority,
+        )
 
-    db.refresh(bug)
-    response = BugResponse.model_validate(bug)
-    db.commit()
+    response = save_bug_response(db, bug)
     logger.info("Updated bug %s", bug_id)
     return response
+
+
+@router.patch(
+    "/{bug_id}/status",
+    response_model=BugResponse,
+    summary="Change bug status",
+    description="Apply an allowed status transition. Admins, reporters, and assignees may change status.",
+    responses={
+        400: {"description": "The transition is invalid or the bug changed during this request."},
+        403: {"description": "Only an admin, the reporter, or the assignee may change status."},
+        404: {"description": "The bug could not be found."},
+    },
+)
+def update_status(
+    bug_id: BugId, payload: BugStatusUpdate, db: DbSession, user: CurrentUser
+) -> BugResponse:
+    bug = get_active_bug(db, bug_id)
+    change_status(db, bug, user, payload.status)
+    response = save_bug_response(db, bug)
+    logger.info("Changed bug %s status to %s", bug_id, response.status)
+    return response
+
+
+@router.patch(
+    "/{bug_id}/assign",
+    response_model=BugResponse,
+    summary="Assign a bug",
+    description="Assign the bug to a user or clear its assignment. Requires an admin.",
+    responses={
+        400: {"description": "The bug changed during this request."},
+        403: {"description": "Admin access is required."},
+        404: {"description": "The bug or assignee could not be found."},
+    },
+)
+def assign_bug(
+    bug_id: BugId, payload: BugAssignment, db: DbSession, admin: AdminUser
+) -> BugResponse:
+    bug = get_active_bug(db, bug_id)
+    new_assignee = payload.assigned_to
+    old_assignee = bug.assigned_to
+    if old_assignee == new_assignee:
+        return BugResponse.model_validate(bug)
+    if new_assignee is not None and db.get(User, new_assignee) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignee not found")
+
+    update_active_bug(db, bug_id, Bug.assigned_to == old_assignee, assigned_to=new_assignee)
+    add_history(db, bug_id, admin.id, "ASSIGNED", old_value=old_assignee, new_value=new_assignee)
+    response = save_bug_response(db, bug)
+    logger.info("Changed assignment for bug %s", bug_id)
+    return response
+
+
+@router.get(
+    "/{bug_id}/history",
+    response_model=list[BugHistoryResponse],
+    dependencies=[Depends(get_current_user)],
+    summary="Get bug history",
+    description="List recorded creation, priority, assignment, and status events in order.",
+    responses={404: {"description": "The bug could not be found."}},
+)
+def get_history(bug_id: BugId, db: DbSession) -> list[BugHistory]:
+    get_active_bug(db, bug_id)
+    return list(
+        db.scalars(select(BugHistory).where(BugHistory.bug_id == bug_id).order_by(BugHistory.id))
+    )
 
 
 @router.delete(

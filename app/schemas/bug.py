@@ -33,3 +33,29 @@ class BugResponse(BaseModel):
     created_at: datetime = Field(examples=["2026-01-01T09:00:00"])
     updated_at: datetime = Field(examples=["2026-01-01T09:00:00"])
     resolved_at: datetime | None = Field(examples=[None])
+
+
+class BugStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: BugStatus = Field(examples=["IN_PROGRESS"])
+
+
+class BugAssignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    assigned_to: Annotated[int, Field(gt=0, le=2_147_483_647, strict=True)] | None = Field(
+        description="User ID, or null to clear the assignment.", examples=[2]
+    )
+
+
+class BugHistoryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(examples=[7])
+    bug_id: int = Field(examples=[42])
+    changed_by: int = Field(examples=[1])
+    action: str = Field(examples=["STATUS_CHANGED"])
+    old_value: str | None = Field(examples=["OPEN"])
+    new_value: str | None = Field(examples=["IN_PROGRESS"])
+    created_at: datetime = Field(examples=["2026-01-01T09:00:00"])

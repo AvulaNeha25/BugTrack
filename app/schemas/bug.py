@@ -35,6 +35,31 @@ class BugResponse(BaseModel):
     resolved_at: datetime | None = Field(examples=[None])
 
 
+class BugFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    status: BugStatus | None = Field(default=None, examples=["IN_PROGRESS"])
+    priority: BugPriority | None = Field(default=None, examples=["HIGH"])
+    assigned_to: int | None = Field(default=None, gt=0, le=2_147_483_647, examples=[2])
+    reported_by: int | None = Field(default=None, gt=0, le=2_147_483_647, examples=[1])
+    search: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="Case-insensitive substring of the bug title.",
+        examples=["export"],
+    )
+    page: int = Field(default=1, ge=1, examples=[1])
+    page_size: int = Field(default=20, ge=1, le=100, examples=[20])
+
+
+class BugPage(BaseModel):
+    items: list[BugResponse]
+    total: int = Field(description="Number of matching bugs across all pages.", examples=[1])
+    page: int = Field(examples=[1])
+    page_size: int = Field(examples=[20])
+
+
 class BugStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

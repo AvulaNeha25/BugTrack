@@ -65,3 +65,13 @@ def make_user_headers(
         return {"Authorization": f"Bearer {token}"}
 
     return make_headers
+
+
+@pytest.fixture
+def reporter_headers(make_user_headers) -> dict[str, str]:
+    return make_user_headers("reporter@example.com", UserRole.USER)
+
+
+@pytest.fixture
+def admin_headers(make_user_headers) -> dict[str, str]:
+    return make_user_headers("admin@example.com", UserRole.ADMIN)

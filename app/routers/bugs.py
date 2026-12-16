@@ -1,13 +1,28 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
-from sqlalchemy import select, update
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AdminUser, CurrentUser, DbSession, get_current_user, require_admin
+from app.core.dependencies import (
+    AdminUser,
+    BugId,
+    CurrentUser,
+    DbSession,
+    get_current_user,
+    require_admin,
+)
 from app.models import Bug, BugHistory, User, UserRole
-from app.schemas.bug import BugAssignment, BugHistoryResponse, BugResponse, BugStatusUpdate, BugWrite
+from app.schemas.bug import (
+    BugAssignment,
+    BugFilters,
+    BugHistoryResponse,
+    BugPage,
+    BugResponse,
+    BugStatusUpdate,
+    BugWrite,
+)
 from app.services.bug_service import add_history, change_status, get_active_bug, update_active_bug
 
 
@@ -17,7 +32,6 @@ router = APIRouter(
     tags=["Bugs"],
     responses={401: {"description": "A valid bearer token is required."}},
 )
-BugId = Annotated[int, Path(gt=0, le=2_147_483_647, description="Bug ID.", examples=[42])]
 
 
 def save_bug_response(db: Session, bug: Bug) -> BugResponse:
@@ -46,13 +60,37 @@ def create_bug(payload: BugWrite, db: DbSession, user: CurrentUser) -> BugRespon
 
 @router.get(
     "",
-    response_model=list[BugResponse],
+    response_model=BugPage,
     dependencies=[Depends(get_current_user)],
     summary="List bugs",
-    description="List bugs that have not been deleted, newest first.",
+    description="List bugs newest first, with optional filters, title search, and pagination.",
 )
-def list_bugs(db: DbSession) -> list[Bug]:
-    return list(db.scalars(select(Bug).where(Bug.is_deleted.is_(False)).order_by(Bug.id.desc())))
+def list_bugs(filters: Annotated[BugFilters, Query()], db: DbSession) -> BugPage:
+    conditions = [Bug.is_deleted.is_(False)]
+    if filters.status is not None:
+        conditions.append(Bug.status == filters.status)
+    if filters.priority is not None:
+        conditions.append(Bug.priority == filters.priority)
+    if filters.assigned_to is not None:
+        conditions.append(Bug.assigned_to == filters.assigned_to)
+    if filters.reported_by is not None:
+        conditions.append(Bug.reported_by == filters.reported_by)
+    if filters.search is not None:
+        conditions.append(Bug.title.icontains(filters.search, autoescape=True))
+
+    total = db.execute(select(func.count()).select_from(Bug).where(*conditions)).scalar_one()
+    offset = (filters.page - 1) * filters.page_size
+    items = []
+    if offset < total:
+        query = (
+            select(Bug)
+            .where(*conditions)
+            .order_by(Bug.id.desc())
+            .offset(offset)
+            .limit(filters.page_size)
+        )
+        items = [BugResponse.model_validate(bug) for bug in db.scalars(query)]
+    return BugPage(items=items, total=total, page=filters.page, page_size=filters.page_size)
 
 
 @router.get(

@@ -2,7 +2,7 @@ import logging
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Path, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -15,6 +15,7 @@ from app.models import User, UserRole
 logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
 DbSession = Annotated[Session, Depends(get_db)]
+BugId = Annotated[int, Path(gt=0, le=2_147_483_647, description="Bug ID.", examples=[42])]
 BearerCredentials = Annotated[
     HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
 ]

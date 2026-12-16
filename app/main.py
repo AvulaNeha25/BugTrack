@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from app.routers import auth, bugs
+from app.routers import auth, bugs, comments, dashboard
 
 
 class HealthResponse(BaseModel):
@@ -15,6 +15,8 @@ class HealthResponse(BaseModel):
 app = FastAPI(title="BugTrack", description="REST API for tracking bugs.")
 app.include_router(auth.router)
 app.include_router(bugs.router)
+app.include_router(comments.router)
+app.include_router(dashboard.router)
 
 
 @app.exception_handler(RequestValidationError)

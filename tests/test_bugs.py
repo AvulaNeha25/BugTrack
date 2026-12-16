@@ -21,16 +21,6 @@ EDITED_BUG = {
 
 
 @pytest.fixture
-def reporter_headers(make_user_headers) -> dict[str, str]:
-    return make_user_headers("reporter@example.com", UserRole.USER)
-
-
-@pytest.fixture
-def admin_headers(make_user_headers) -> dict[str, str]:
-    return make_user_headers("admin@example.com", UserRole.ADMIN)
-
-
-@pytest.fixture
 def bug_id(client: TestClient, reporter_headers: dict[str, str]) -> int:
     response = client.post("/bugs", json=BUG, headers=reporter_headers)
     assert response.status_code == 201
@@ -76,7 +66,11 @@ def test_list_bugs(client: TestClient, bug_id: int, reporter_headers: dict[str, 
     response = client.get("/bugs", headers=reporter_headers)
 
     assert response.status_code == 200
-    assert [bug["id"] for bug in response.json()] == [second.json()["id"], bug_id]
+    result = response.json()
+    assert [bug["id"] for bug in result["items"]] == [second.json()["id"], bug_id]
+    assert result["total"] == 2
+    assert result["page"] == 1
+    assert result["page_size"] == 20
 
 
 @pytest.mark.parametrize("actor", ["reporter_headers", "admin_headers"])
@@ -118,7 +112,9 @@ def test_soft_delete_hides_bug(
     ).status_code == 404
     assert client.get(f"/bugs/{bug_id}/history", headers=admin_headers).status_code == 404
     assert client.delete(f"/bugs/{bug_id}", headers=admin_headers).status_code == 404
-    assert client.get("/bugs", headers=admin_headers).json() == []
+    assert client.get("/bugs", headers=admin_headers).json() == {
+        "items": [], "total": 0, "page": 1, "page_size": 20
+    }
     with Session(test_engine) as db:
         deleted_bug = db.get(Bug, bug_id)
         assert deleted_bug is not None

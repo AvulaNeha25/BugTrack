@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = Field(examples=["ok"])
 
 
+logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="BugTrack", description="REST API for tracking bugs.")
 app.include_router(auth.router)
 app.include_router(bugs.router)

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>BugTrack</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand"><span class="brand-mark" aria-hidden="true">B</span>BugTrack</span>
+      <nav id="navigation" aria-label="Main navigation" hidden>
+        <button type="button" data-view="bugs">Bugs</button>
+        <button type="button" data-view="dashboard">Dashboard</button>
+      </nav>
+      <div id="account" class="account" hidden>
+        <span id="account-name"></span>
+        <button id="sign-out" class="button secondary" type="button">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+    <section id="auth" class="panel auth-panel" aria-labelledby="auth-title">
+      <h1 id="auth-title">Sign in</h1>
+      <form id="login-form" class="stack">
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button primary" type="submit">Sign in</button>
+        <button class="text-button" id="show-register" type="button">Create an account</button>
+      </form>
+      <form id="register-form" class="stack" hidden>
+        <label>Name <input name="name" autocomplete="name" maxlength="100" required></label>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button class="button primary" type="submit">Create account</button>
+        <button class="text-button" id="show-login" type="button">Back to sign in</button>
+      </form>
+    </section>
+
+    <section id="bugs" class="view" aria-labelledby="bugs-title" hidden>
+      <div class="heading">
+        <h1 id="bugs-title" tabindex="-1">Bugs</h1>
+        <button class="button primary" type="button" data-view="create">+ Report bug</button>
+      </div>
+      <div class="panel list-panel">
+        <form id="filters" class="filters">
+          <label>Search <input name="search" type="search" placeholder="Search bug titles" maxlength="200"></label>
+          <label>Status <select name="status" id="status-filter"><option value="">All statuses</option></select></label>
+          <label>Priority <select name="priority" id="priority-filter"><option value="">All priorities</option></select></label>
+          <button class="button secondary" type="submit">Apply filters</button>
+        </form>
+        <div id="bug-table" class="table-wrap" hidden>
+          <table>
+            <thead><tr><th scope="col">Bug</th><th scope="col">Status</th><th scope="col">Priority</th></tr></thead>
+            <tbody id="bug-rows"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="bug-list-state" role="status">Loading bugs…</p>
+        <div class="pager" id="pager" hidden>
+          <p id="page-label" aria-live="polite"></p>
+          <div>
+            <button class="button secondary" id="previous-page" type="button">Previous</button>
+            <button class="button secondary" id="next-page" type="button">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="create" class="view narrow" aria-labelledby="create-title" hidden>
+      <button class="text-button back" type="button" data-view="bugs">← Back to bugs</button>
+      <h1 id="create-title" tabindex="-1">Report a bug</h1>
+      <form id="create-form" class="panel stack">
+        <label>Title <input name="title" maxlength="200" required></label>
+        <label>Description <textarea name="description" rows="6" maxlength="16000" required></textarea></label>
+        <label>Priority <select name="priority" id="bug-priority" required></select></label>
+        <button class="button primary action" type="submit">Create bug</button>
+      </form>
+    </section>
+
+    <section id="detail" class="view" aria-labelledby="detail-title" hidden>
+      <button class="text-button back" type="button" data-view="bugs">← Back to bugs</button>
+      <h1 id="detail-title" tabindex="-1">Bug details</h1>
+      <div id="detail-content" hidden>
+        <div class="panel detail-panel">
+          <div class="metadata" id="bug-metadata"></div>
+          <p id="bug-description" class="description"></p>
+          <form id="status-form" class="inline-form" hidden>
+            <label>Change status <select name="status" id="new-status" required></select></label>
+            <button class="button secondary" type="submit">Update status</button>
+          </form>
+        </div>
+        <div class="detail-grid">
+          <section class="panel" aria-labelledby="comments-title">
+            <h2 id="comments-title">Comments</h2>
+            <ul id="comments-list" class="entries"></ul>
+            <form id="comment-form" class="stack">
+              <label>New comment <textarea name="content" rows="3" maxlength="16000" required></textarea></label>
+              <button class="button primary action" type="submit">Post comment</button>
+            </form>
+          </section>
+          <section class="panel" aria-labelledby="history-title">
+            <h2 id="history-title">History</h2>
+            <ul id="history-list" class="entries"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="dashboard" class="view" aria-labelledby="dashboard-title" hidden>
+      <h1 id="dashboard-title" tabindex="-1">Dashboard</h1>
+      <div id="dashboard-content" hidden>
+        <div class="panel total"><span>Total bugs</span><strong id="dashboard-total"></strong></div>
+        <div class="detail-grid">
+          <section class="panel"><h2>By status</h2><dl class="counts" id="status-counts"></dl></section>
+          <section class="panel"><h2>By priority</h2><dl class="counts" id="priority-counts"></dl></section>
+        </div>
+      </div>
+      <p id="dashboard-state" role="status">Loading summary…</p>
+    </section>
+  </main>
+</body>
+</html>

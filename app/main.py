@@ -1,9 +1,11 @@
 import logging
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.routers import auth, bugs, comments, dashboard
@@ -41,3 +43,12 @@ async def validation_error(_request: Request, exc: RequestValidationError) -> JS
 )
 def health() -> HealthResponse:
     return HealthResponse(status="ok")
+
+
+static_dir = Path(__file__).with_name("static")
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+
+@app.get("/", include_in_schema=False)
+def frontend() -> FileResponse:
+    return FileResponse(static_dir / "index.html")
